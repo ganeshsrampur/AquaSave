@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}AquaSave{% endblock %} – Hostel Water Consumption Monitoring</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/logo.svg') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div class="app-shell">
+    <!-- Mobile Backdrop -->
+    <div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar(false)"></div>
+
+    <!-- Left Navigation Sidebar -->
+    <aside class="sidebar" id="appSidebar" aria-label="Primary Navigation">
+        <div class="sidebar-brand">
+            <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="AquaSave water drop logo">
+            <div>
+                <div class="brand-title">AquaSave</div>
+                <div class="brand-subtitle">Hostel Water Monitor</div>
+            </div>
+        </div>
+
+        <nav class="sidebar-nav">
+            <div class="nav-section-label">Monitoring</div>
+            <a href="{{ url_for('dashboard') }}" class="nav-link {% if active_page == 'overview' %}active{% endif %}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+                <span>Overview</span>
+            </a>
+            <a href="{{ url_for('readings') }}" class="nav-link {% if active_page == 'readings' %}active{% endif %}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                <span>Meter Readings</span>
+            </a>
+            <a href="{{ url_for('analytics') }}" class="nav-link {% if active_page == 'analytics' %}active{% endif %}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+                <span>Consumption Analytics</span>
+            </a>
+            <a href="{{ url_for('alerts') }}" class="nav-link {% if active_page == 'alerts' %}active{% endif %}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+                <span>Alerts</span>
+                <span id="sidebarAlertBadge" class="nav-badge {% if active_alert_badge == 0 %}zero{% endif %}">{{ active_alert_badge }}</span>
+            </a>
+
+            <div class="nav-section-label">Data &amp; Info</div>
+            <a href="{{ url_for('upload') }}" class="nav-link {% if active_page == 'upload' %}active{% endif %}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <span>Import CSV</span>
+            </a>
+            <a href="{{ url_for('reports') }}" class="nav-link {% if active_page == 'reports' %}active{% endif %}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                <span>Reports</span>
+            </a>
+            <a href="{{ url_for('about') }}" class="nav-link {% if active_page == 'about' %}active{% endif %}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                <span>About Project</span>
+            </a>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="proto-pill">
+                <span>&#9679;</span> Prototype Mode
+            </div>
+            <p>
+                {% if is_demo_dataset %}
+                Showing simulated 21-day demo readings (no physical IoT meters).
+                {% else %}
+                Using locally stored SQLite readings (no physical IoT meters).
+                {% endif %}
+            </p>
+            <button type="button" class="btn btn-secondary btn-sm" style="width:100%; margin-top:10px;" onclick="openRestoreModal()">
+                Restore Demo Data
+            </button>
+        </div>
+    </aside>
+
+    <!-- Main Right Workspace -->
+    <div class="main-wrapper">
+        <header class="topbar">
+            <div class="topbar-left">
+                <button type="button" class="mobile-menu-btn" onclick="toggleSidebar(true)" aria-label="Open navigation menu">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+                </button>
+                <div>
+                    <h1 class="page-title">{% block page_title %}Dashboard{% endblock %}</h1>
+                    <p class="page-subtitle">{% block page_subtitle %}Four-floor hostel water consumption &amp; conservation monitor{% endblock %}</p>
+                </div>
+            </div>
+            <div class="topbar-right">
+                {% if is_demo_dataset %}
+                <span class="demo-chip" title="Initial readings are simulated sample data">Simulated Demo Data</span>
+                {% endif %}
+                <a href="{{ url_for('readings') }}" class="btn btn-primary btn-sm">+ Log Meter Reading</a>
+            </div>
+        </header>
+
+        <main class="content-container">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    <div class="flash-stack">
+                        {% for category, message in messages %}
+                            <div class="alert-banner {{ category }}" role="alert">
+                                <span>{{ message }}</span>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+</div>
+
+<!-- Restore Demo Data Confirmation Modal -->
+<div class="modal-backdrop" id="restoreModal" role="dialog" aria-modal="true" aria-labelledby="restoreModalTitle">
+    <div class="modal-card">
+        <h3 id="restoreModalTitle" style="margin:0 0 8px;">Restore Original Demo Dataset?</h3>
+        <p style="margin:0; color:var(--text-secondary); font-size:13.5px;">
+            <strong>Warning:</strong> This action is destructive. It will permanently delete all current meter readings and alert statuses in <code>aquasave.db</code> and replace them with the original 21-day simulated demo dataset.
+        </p>
+        <div class="modal-actions">
+            <button type="button" class="btn btn-secondary" onclick="closeRestoreModal()">Cancel</button>
+            <form method="POST" action="{{ url_for('restore_demo') }}" style="margin:0;">
+                <button type="submit" class="btn btn-danger-outline">Yes, Restore Demo Data</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="toast" id="toastNotice" role="status" aria-live="polite"></div>
+
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Import CSV{% endblock %}
+{% block page_title %}Import CSV Readings{% endblock %}
+{% block page_subtitle %}Bulk import cumulative meter readings with pre-commit validation{% endblock %}
+
+{% block content %}
+<div class="grid-2" style="align-items:start;">
+    <!-- Upload Form -->
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Upload Meter Readings CSV</h2>
+                <p class="card-subtitle">Entire file is validated before any database write occurs</p>
+            </div>
+        </div>
+
+        <form method="POST" action="{{ url_for('upload') }}" enctype="multipart/form-data" style="display:flex; flex-direction:column; gap:16px;">
+            <div class="form-group">
+                <label for="csvFileInput">Select CSV File (.csv only, max 5 MB)</label>
+                <input type="file" id="csvFileInput" name="csv_file" accept=".csv,text/csv" class="form-control" style="padding:7px 10px; height:auto;" required>
+            </div>
+
+            <div class="form-group">
+                <label for="duplicatePolicy">Duplicate Floor &amp; Date Policy</label>
+                <select id="duplicatePolicy" name="duplicate_policy" class="form-control">
+                    <option value="reject">Reject file if any floor &amp; date already exists (Safest)</option>
+                    <option value="update">Update existing entries matching floor &amp; date (Correction mode)</option>
+                </select>
+            </div>
+
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button type="submit" class="btn btn-primary">Validate &amp; Import CSV</button>
+                <a href="{{ url_for('download_sample_csv') }}" class="btn btn-secondary">Download Sample CSV</a>
+            </div>
+        </form>
+
+        {% if upload_result %}
+            {% if upload_result.success %}
+            <div class="alert-banner success" style="margin-top:18px;">
+                <div>
+                    <strong>Import Successful!</strong><br>
+                    {{ upload_result.inserted }} new record(s) inserted and {{ upload_result.updated }} existing record(s) updated. Anomaly detection has been recalculated automatically.
+                </div>
+            </div>
+            {% else %}
+            <div class="alert-banner error" style="margin-top:18px;">
+                <div>
+                    <strong>Validation Failed — No Data Imported</strong>
+                    <ul style="margin:6px 0 0 18px; padding:0;">
+                        {% for err in upload_result.errors %}
+                        <li>{{ err }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+            {% endif %}
+        {% endif %}
+    </section>
+
+    <!-- CSV Format Specification -->
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Required CSV Format &amp; Rules</h2>
+                <p class="card-subtitle">Follow these column headings and data conventions</p>
+            </div>
+        </div>
+
+        <p style="margin-top:0; color:var(--text-secondary);">
+            Your CSV file must include the exact header columns: <code>floor</code>, <code>reading_date</code>, and <code>meter_reading</code>.
+        </p>
+
+        <pre style="background:var(--bg-subtle); border:1px solid var(--border-color); border-radius:var(--radius-md); padding:14px; overflow-x:auto; font-size:12.5px; margin:0 0 16px;">floor,reading_date,meter_reading
+Floor 1,2026-12-08,27880
+Floor 2,2026-12-08,23670
+Floor 3,2026-12-08,36235
+Floor 4,2026-12-08,20255</pre>
+
+        <ul style="margin:0; padding-left:18px; color:var(--text-secondary); display:flex; flex-direction:column; gap:6px; font-size:13px;">
+            <li><strong>floor:</strong> Must be exactly <code>Floor 1</code>, <code>Floor 2</code>, <code>Floor 3</code>, or <code>Floor 4</code>.</li>
+            <li><strong>reading_date:</strong> Must use <code>YYYY-MM-DD</code> format (e.g., <code>2026-12-08</code>).</li>
+            <li><strong>meter_reading:</strong> Non-negative cumulative number in litres.</li>
+            <li><strong>Chronological integrity:</strong> Each floor's cumulative meter reading must be greater than or equal to earlier dates and less than or equal to later dates.</li>
+            <li><strong>Atomic import:</strong> If even one row is invalid, the entire file is rejected so partial data is never committed.</li>
+        </ul>
+    </section>
+</div>
+{% endblock %}

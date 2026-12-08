@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}Alerts{% endblock %}
+{% block page_title %}Anomaly Alerts{% endblock %}
+{% block page_subtitle %}Rule-based consumption anomaly detection and investigation status tracking{% endblock %}
+
+{% block content %}
+<div class="alert-banner info" style="margin-bottom:20px;">
+    <div>
+        <strong>Rule-Based Anomaly Indicator (Not Proof of a Leak):</strong>
+        AquaSave flags a daily consumption entry when it exceeds <strong>150% of that floor's preceding 7-day average baseline</strong> (provided at least 7 prior valid daily observations exist). High usage may reflect normal occupancy surges, tank refills, or maintenance — investigate before concluding a leak. Resolved and False Alarm items are excluded from Active Alerts.
+    </div>
+</div>
+
+<!-- Status Summary KPIs -->
+<section class="kpi-grid" style="margin-bottom:20px;">
+    <div class="kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Active Alerts</span>
+            <span class="kpi-icon red">!</span>
+        </div>
+        <div class="kpi-value num" id="alertsPageActiveCount">{{ active_count }}</div>
+        <div class="kpi-foot">Open + Under Investigation</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Open</span>
+            <span class="badge badge-open">Open</span>
+        </div>
+        <div class="kpi-value num" id="countOpen">{{ counts['Open'] }}</div>
+        <div class="kpi-foot">Awaiting review</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Under Investigation</span>
+            <span class="badge badge-investigating">Investigating</span>
+        </div>
+        <div class="kpi-value num" id="countInvestigating">{{ counts['Under Investigation'] }}</div>
+        <div class="kpi-foot">Inspection in progress</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Closed (Resolved / False Alarm)</span>
+            <span class="badge badge-resolved">Closed</span>
+        </div>
+        <div class="kpi-value num" id="countClosed">{{ counts['Resolved'] + counts['False Alarm'] }}</div>
+        <div class="kpi-foot">Excluded from active count</div>
+    </div>
+</section>
+
+<!-- Filter Bar -->
+<form class="filter-bar" method="GET" action="{{ url_for('alerts') }}">
+    <div class="form-group">
+        <label for="alertFilterFloor">Floor</label>
+        <select id="alertFilterFloor" name="floor" class="form-control">
+            <option value="ALL" {% if floor_filter == 'ALL' %}selected{% endif %}>All Floors</option>
+            {% for f in floors %}
+            <option value="{{ f }}" {% if floor_filter == f %}selected{% endif %}>{{ f }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="form-group">
+        <label for="alertFilterStatus">Status</label>
+        <select id="alertFilterStatus" name="status" class="form-control">
+            <option value="ALL" {% if status_filter == 'ALL' %}selected{% endif %}>All Statuses</option>
+            {% for st in alert_statuses %}
+            <option value="{{ st }}" {% if status_filter == st %}selected{% endif %}>{{ st }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="form-group">
+        <label for="alertStartDate">From Date</label>
+        <input type="date" id="alertStartDate" name="start_date" class="form-control" value="{{ start_date }}">
+    </div>
+    <div class="form-group">
+        <label for="alertEndDate">To Date</label>
+        <input type="date" id="alertEndDate" name="end_date" class="form-control" value="{{ end_date }}">
+    </div>
+    <button type="submit" class="btn btn-primary">Filter Alerts</button>
+    <a href="{{ url_for('alerts') }}" class="btn btn-secondary">Reset</a>
+</form>
+
+<!-- Alerts Table -->
+<section class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Detected Anomalies ({{ alerts | length }})</h2>
+            <p class="card-subtitle">Status changes are saved to SQLite immediately</p>
+        </div>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Alert ID</th>
+                    <th>Floor</th>
+                    <th>Date Detected</th>
+                    <th>Actual Consumption</th>
+                    <th>7-Day Baseline</th>
+                    <th>Reason for Detection</th>
+                    <th>Current Status</th>
+                    <th>Update Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for a in alerts %}
+                <tr data-alert-id="{{ a.id }}">
+                    <td class="num"><strong>#{{ a.id }}</strong></td>
+                    <td><strong>{{ a.floor }}</strong></td>
+                    <td class="num">{{ a.alert_date }}</td>
+                    <td class="num"><strong>{{ "{:,.0f}".format(a.consumption) }} L</strong></td>
+                    <td class="num">{{ "{:,.0f}".format(a.baseline) }} L/day</td>
+                    <td style="max-width:360px; font-size:13px; color:var(--text-secondary);">{{ a.message }}</td>
+                    <td>
+                        <span class="badge status-badge {% if a.status == 'Open' %}badge-open{% elif a.status == 'Under Investigation' %}badge-investigating{% elif a.status == 'Resolved' %}badge-resolved{% else %}badge-false{% endif %}" id="statusBadge_{{ a.id }}">
+                            {{ a.status }}
+                        </span>
+                    </td>
+                    <td>
+                        <select class="form-control alert-status-select" data-alert-id="{{ a.id }}" aria-label="Status for alert {{ a.id }}" style="min-width:170px;">
+                            {% for st in alert_statuses %}
+                            <option value="{{ st }}" {% if a.status == st %}selected{% endif %}>{{ st }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="8" class="empty-state">
+                        No anomaly alerts match the selected filters.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

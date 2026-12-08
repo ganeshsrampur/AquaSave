@@ -1,0 +1,241 @@
+{% extends "base.html" %}
+{% block title %}Reports{% endblock %}
+{% block page_title %}Reports &amp; CSV Exports{% endblock %}
+{% block page_subtitle %}Generate consumption summaries, alert histories, and downloadable CSV reports from SQLite{% endblock %}
+
+{% block content %}
+<!-- Date Range Filter -->
+<form class="filter-bar" method="GET" action="{{ url_for('reports') }}">
+    <div class="form-group">
+        <label for="reportStartDate">Start Date</label>
+        <input type="date" id="reportStartDate" name="start_date" class="form-control" value="{{ data.filters.start_date }}">
+    </div>
+    <div class="form-group">
+        <label for="reportEndDate">End Date</label>
+        <input type="date" id="reportEndDate" name="end_date" class="form-control" value="{{ data.filters.end_date }}">
+    </div>
+    <button type="submit" class="btn btn-primary">Filter Reports</button>
+    <a href="{{ url_for('reports') }}" class="btn btn-secondary">All Dates</a>
+</form>
+
+<!-- CSV Download Buttons Card -->
+<section class="card" style="margin-bottom:20px;">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Download CSV Reports</h2>
+            <p class="card-subtitle">Exports respect your active date-range filter and are generated live from SQLite</p>
+        </div>
+    </div>
+    <div style="display:flex; gap:12px; flex-wrap:wrap;">
+        <a href="{{ url_for('download_report', report_type='readings', start_date=data.filters.start_date, end_date=data.filters.end_date) }}" class="btn btn-primary">
+            Download All Meter Readings CSV
+        </a>
+        <a href="{{ url_for('download_report', report_type='consumption', start_date=data.filters.start_date, end_date=data.filters.end_date) }}" class="btn btn-teal">
+            Download Calculated Consumption CSV
+        </a>
+        <a href="{{ url_for('download_report', report_type='floor_summary', start_date=data.filters.start_date, end_date=data.filters.end_date) }}" class="btn btn-secondary">
+            Download Floor-Wise Summary CSV
+        </a>
+        <a href="{{ url_for('download_report', report_type='alerts', start_date=data.filters.start_date, end_date=data.filters.end_date) }}" class="btn btn-secondary">
+            Download Alert History CSV
+        </a>
+    </div>
+</section>
+
+<!-- Date-Range Report Summary KPIs -->
+<section class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-label">Date Range Covered</div>
+        <div class="kpi-value num" style="font-size:17px;">
+            {{ data.filters.start_date or '—' }} &rarr; {{ data.filters.end_date or '—' }}
+        </div>
+        <div class="kpi-foot">{{ data.daily_report | length }} date(s) in report</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Total Calculated Usage</div>
+        <div class="kpi-value num">{{ "{:,.0f}".format(data.grand_total_consumption) }} <span class="kpi-unit">litres</span></div>
+        <div class="kpi-foot">Across all four floors</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Stored Readings in Range</div>
+        <div class="kpi-value num">{{ data.total_readings }}</div>
+        <div class="kpi-foot">Cumulative meter logs</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Alerts in Range</div>
+        <div class="kpi-value num">{{ data.total_alerts }}</div>
+        <div class="kpi-foot">Open: {{ data.status_counts['Open'] }} | Inv: {{ data.status_counts['Under Investigation'] }} | Closed: {{ data.status_counts['Resolved'] + data.status_counts['False Alarm'] }}</div>
+    </div>
+</section>
+
+<!-- Floor-Wise Summary & Alert Status Summary -->
+<section class="grid-2">
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Floor-Wise Consumption Summary</h2>
+                <p class="card-subtitle">Cumulative meter range and calculated usage per floor</p>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Floor</th>
+                        <th>Readings</th>
+                        <th>Total Usage (L)</th>
+                        <th>Avg Daily (L)</th>
+                        <th>Peak Day (L)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in data.floor_summaries %}
+                    <tr>
+                        <td><strong>{{ s.floor }}</strong></td>
+                        <td class="num">{{ s.readings_count }}</td>
+                        <td class="num">{{ "{:,.0f}".format(s.total_consumption) }}</td>
+                        <td class="num">{{ "{:,.1f}".format(s.avg_daily) }}</td>
+                        <td class="num">{{ "{:,.0f}".format(s.max_daily) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Alert Status Summary</h2>
+                <p class="card-subtitle">Breakdown of anomaly alerts by current status</p>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Status</th>
+                        <th>Count</th>
+                        <th>Counts as Active?</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for st in alert_statuses %}
+                    <tr>
+                        <td>
+                            <span class="badge {% if st == 'Open' %}badge-open{% elif st == 'Under Investigation' %}badge-investigating{% elif st == 'Resolved' %}badge-resolved{% else %}badge-false{% endif %}">
+                                {{ st }}
+                            </span>
+                        </td>
+                        <td class="num"><strong>{{ data.status_counts[st] }}</strong></td>
+                        <td>
+                            {% if st in ['Open', 'Under Investigation'] %}
+                                <span style="color:var(--red); font-weight:600;">Yes (Active)</span>
+                            {% else %}
+                                <span style="color:var(--text-muted);">No (Closed)</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<!-- Daily Consumption Report -->
+<section class="card" style="margin-bottom:20px;">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Daily Consumption Report (Litres)</h2>
+            <p class="card-subtitle">Day-by-day calculated consumption across all four floors</p>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    {% for f in floors %}
+                    <th>{{ f }}</th>
+                    {% endfor %}
+                    <th>Hostel Daily Total</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in data.daily_report %}
+                <tr>
+                    <td class="num"><strong>{{ row.date }}</strong></td>
+                    {% for f in floors %}
+                    <td class="num">
+                        {% if row.floors[f] is not none %}
+                            {{ "{:,.0f}".format(row.floors[f]) }} L
+                        {% else %}
+                            <span style="color:var(--text-muted);">—</span>
+                        {% endif %}
+                    </td>
+                    {% endfor %}
+                    <td class="num">
+                        {% if row.total is not none %}
+                            <strong>{{ "{:,.0f}".format(row.total) }} L</strong>
+                        {% else %}
+                            <span class="badge badge-muted">Baseline day</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6" class="empty-state">No daily records in the selected date range.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- Alert History Table -->
+<section class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Alert History</h2>
+            <p class="card-subtitle">Complete log of rule-based anomaly alerts in the selected range</p>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Floor</th>
+                    <th>Date</th>
+                    <th>Actual (L)</th>
+                    <th>Baseline (L/day)</th>
+                    <th>Status</th>
+                    <th>Detection Reason</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for a in data.alerts %}
+                <tr>
+                    <td class="num">#{{ a.id }}</td>
+                    <td><strong>{{ a.floor }}</strong></td>
+                    <td class="num">{{ a.alert_date }}</td>
+                    <td class="num">{{ "{:,.0f}".format(a.consumption) }}</td>
+                    <td class="num">{{ "{:,.0f}".format(a.baseline) }}</td>
+                    <td>
+                        <span class="badge {% if a.status == 'Open' %}badge-open{% elif a.status == 'Under Investigation' %}badge-investigating{% elif a.status == 'Resolved' %}badge-resolved{% else %}badge-false{% endif %}">
+                            {{ a.status }}
+                        </span>
+                    </td>
+                    <td style="font-size:12.5px; color:var(--text-secondary);">{{ a.message }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7" class="empty-state">No alerts recorded in the selected date range.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}Meter Readings{% endblock %}
+{% block page_title %}Meter Readings{% endblock %}
+{% block page_subtitle %}Enter manual cumulative meter readings, edit existing entries, and inspect daily consumption{% endblock %}
+
+{% block content %}
+<div class="grid-charts-main" style="grid-template-columns: 1fr 1.65fr; align-items:start;">
+    <!-- Manual Meter Reading Entry Form -->
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title" id="readingFormTitle">Log Meter Reading</h2>
+                <p class="card-subtitle">Consumption = Current reading &minus; Preceding reading for the same floor</p>
+            </div>
+        </div>
+
+        <form method="POST" action="{{ url_for('readings') }}" id="readingEntryForm" style="display:flex; flex-direction:column; gap:14px;">
+            <div class="form-group">
+                <label for="inputFloor">Floor <span style="color:var(--red);">*</span></label>
+                <select id="inputFloor" name="floor" class="form-control" required>
+                    <option value="">Select a floor...</option>
+                    {% for f in floors %}
+                    <option value="{{ f }}">{{ f }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="inputDate">Reading Date <span style="color:var(--red);">*</span></label>
+                <input type="date" id="inputDate" name="reading_date" class="form-control" value="{{ today_iso }}" required>
+            </div>
+
+            <div class="form-group">
+                <label for="inputReading">Cumulative Meter Reading (litres) <span style="color:var(--red);">*</span></label>
+                <input type="number" id="inputReading" name="meter_reading" class="form-control" min="0" step="any" placeholder="e.g., 27850" required>
+            </div>
+
+            <label class="checkbox-row">
+                <input type="checkbox" id="allowUpdateCheckbox" name="allow_update">
+                <span>Allow correction/update if this floor &amp; date already exists</span>
+            </label>
+
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button type="submit" class="btn btn-primary" id="saveReadingBtn">Save Reading</button>
+                <button type="button" class="btn btn-secondary" id="clearReadingFormBtn" onclick="resetReadingForm()" style="display:none;">Cancel Edit</button>
+            </div>
+        </form>
+
+        <div class="alert-banner info" style="margin-top:16px; font-size:12.5px;">
+            <div>
+                <strong>Validation &amp; Baseline Rules:</strong>
+                <ul style="margin:6px 0 0 16px; padding:0;">
+                    <li>Negative readings, empty fields, and invalid dates are rejected.</li>
+                    <li>A reading cannot be lower than the preceding cumulative reading or higher than a later reading for the same floor.</li>
+                    <li>The first available reading of a floor shows consumption as <em>Unavailable</em> so the full meter total is never counted as one day's usage.</li>
+                </ul>
+            </div>
+        </div>
+    </section>
+
+    <!-- Stored Readings & Calculated Consumption Table -->
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Stored Meter Readings ({{ readings | length }})</h2>
+                <p class="card-subtitle">Click <strong>Edit</strong> on any row to correct its reading safely</p>
+            </div>
+        </div>
+
+        <form method="GET" action="{{ url_for('readings') }}" style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; align-items:flex-end;">
+            <div class="form-group" style="min-width:140px;">
+                <label for="filterReadingsFloor">Floor</label>
+                <select id="filterReadingsFloor" name="floor" class="form-control">
+                    <option value="ALL" {% if floor_filter == 'ALL' %}selected{% endif %}>All Floors</option>
+                    {% for f in floors %}
+                    <option value="{{ f }}" {% if floor_filter == f %}selected{% endif %}>{{ f }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group" style="min-width:140px;">
+                <label for="filterReadingsStart">From</label>
+                <input type="date" id="filterReadingsStart" name="start_date" class="form-control" value="{{ start_date }}">
+            </div>
+            <div class="form-group" style="min-width:140px;">
+                <label for="filterReadingsEnd">To</label>
+                <input type="date" id="filterReadingsEnd" name="end_date" class="form-control" value="{{ end_date }}">
+            </div>
+            <button type="submit" class="btn btn-secondary">Filter</button>
+            <a href="{{ url_for('readings') }}" class="btn btn-secondary">Clear</a>
+        </form>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Floor</th>
+                        <th>Cumulative Reading</th>
+                        <th>Previous Reading</th>
+                        <th>Daily Consumption</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in readings %}
+                    <tr>
+                        <td class="num">{{ r.reading_date }}</td>
+                        <td><strong>{{ r.floor }}</strong></td>
+                        <td class="num">{{ "{:,.0f}".format(r.meter_reading) }} L</td>
+                        <td class="num">
+                            {% if r.previous_reading is not none %}{{ "{:,.0f}".format(r.previous_reading) }} L{% else %}—{% endif %}
+                        </td>
+                        <td class="num">
+                            {% if r.consumption is not none %}
+                                <span class="badge badge-blue">{{ "{:,.0f}".format(r.consumption) }} L</span>
+                                {% if r.gap_days and r.gap_days > 1 %}
+                                    <span style="font-size:11px; color:var(--text-muted);">({{ r.gap_days }}-day interval)</span>
+                                {% endif %}
+                            {% else %}
+                                <span class="badge badge-muted">Unavailable (First reading)</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div style="display:flex; gap:6px;">
+                                <button type="button"
+                                    class="btn btn-secondary btn-sm"
+                                    onclick="editReadingRow('{{ r.floor }}', '{{ r.reading_date }}', '{{ r.meter_reading }}')">
+                                    Edit
+                                </button>
+                                <form method="POST" action="{{ url_for('delete_reading', reading_id=r.id) }}" onsubmit="return confirm('Delete reading for {{ r.floor }} on {{ r.reading_date }}? Subsequent consumption will be recalculated.');" style="margin:0;">
+                                    <button type="submit" class="btn btn-danger-outline btn-sm">Delete</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6" class="empty-state">
+                            No meter readings match the current filter. Use the form on the left to log a reading.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+{% endblock %}

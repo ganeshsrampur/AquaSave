@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}About Project{% endblock %}
+{% block page_title %}About AquaSave{% endblock %}
+{% block page_subtitle %}Project overview, scope, methodology, and prototype limitations{% endblock %}
+
+{% block content %}
+{% if not_found_mode %}
+<div class="alert-banner warning" style="margin-bottom:20px;">
+    <div>The requested page could not be found. Use the sidebar menu to navigate AquaSave.</div>
+</div>
+{% endif %}
+
+<div class="card" style="margin-bottom:20px;">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title" style="font-size:18px;">AquaSave – Smart Hostel Water Consumption Monitoring and Anomaly Detection Dashboard</h2>
+            <p class="card-subtitle">College Prototype for Four-Floor Hostel Water Conservation</p>
+        </div>
+        <span class="badge badge-teal">Academic Prototype</span>
+    </div>
+
+    <div style="display:grid; gap:16px;">
+        <div>
+            <h3 style="margin:0 0 6px; font-size:14.5px; color:var(--blue-dark);">Project Title</h3>
+            <p style="margin:0; color:var(--text-secondary);">
+                AquaSave – Smart Hostel Water Consumption Monitoring and Anomaly Detection Dashboard
+            </p>
+        </div>
+
+        <div>
+            <h3 style="margin:0 0 6px; font-size:14.5px; color:var(--blue-dark);">Objective</h3>
+            <p style="margin:0; color:var(--text-secondary);">
+                To monitor water consumption across four hostel floors, identify unusual usage patterns, support investigation of potential wastage, and encourage data-driven water conservation.
+            </p>
+        </div>
+
+        <div>
+            <h3 style="margin:0 0 6px; font-size:14.5px; color:var(--blue-dark);">Scope</h3>
+            <p style="margin:0; color:var(--text-secondary);">
+                Manual meter readings, historical consumption analysis, rule-based anomaly detection, alert management, CSV import, and report generation.
+            </p>
+        </div>
+
+        <div class="alert-banner warning">
+            <div>
+                <strong>Limitation:</strong> The prototype uses simulated or manually entered readings and is not connected to physical water meters.
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="grid-2">
+    <section class="card">
+        <h3 class="card-title" style="margin-bottom:10px;">How Consumption &amp; Anomaly Detection Work</h3>
+        <ul style="margin:0; padding-left:18px; color:var(--text-secondary); display:flex; flex-direction:column; gap:8px;">
+            <li><strong>Cumulative Difference:</strong> Daily usage equals the current cumulative meter reading minus the preceding reading for the same floor.</li>
+            <li><strong>First-Reading Safeguard:</strong> The earliest reading of any floor has no prior reference, so its consumption is marked as unavailable rather than treating the cumulative meter total as daily usage.</li>
+            <li><strong>7-Day Baseline:</strong> For each floor, the system averages the preceding 7 valid daily consumption values once enough history is recorded.</li>
+            <li><strong>150% Threshold:</strong> Any daily usage strictly greater than 150% of its 7-day baseline creates a rule-based anomaly alert for human investigation.</li>
+        </ul>
+    </section>
+
+    <section class="card">
+        <h3 class="card-title" style="margin-bottom:10px;">Technology Stack</h3>
+        <ul style="margin:0; padding-left:18px; color:var(--text-secondary); display:flex; flex-direction:column; gap:8px;">
+            <li><strong>Frontend:</strong> HTML5, CSS3, Vanilla JavaScript, Chart.js</li>
+            <li><strong>Backend:</strong> Python Flask with parameterized SQLite queries</li>
+            <li><strong>Database:</strong> Local SQLite (<code>aquasave.db</code>) with unique constraints on <code>(floor, reading_date)</code> and <code>(floor, alert_date)</code></li>
+            <li><strong>Data Exchange:</strong> Transactional CSV import and dynamic CSV report downloads</li>
+        </ul>
+    </section>
+</div>
+{% endblock %}
