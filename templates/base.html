@@ -60,17 +60,35 @@
 
         <div class="sidebar-footer">
             <div class="proto-pill">
-                <span>&#9679;</span> Prototype Mode
+                <span>&#9679;</span>
+                {% if not has_any_readings %}
+                    Awaiting Initial Data
+                {% elif any_baseline_ready %}
+                    Baseline Active
+                {% else %}
+                    Building Baseline
+                {% endif %}
             </div>
             <p>
-                {% if is_demo_dataset %}
-                Showing simulated 21-day demo readings (no physical IoT meters).
+                {% if not has_any_readings %}
+                Database starts empty. Log floor-wise readings or import a CSV file.
+                {% elif is_demo_dataset %}
+                Optional 21-day simulated demo dataset loaded.
+                {% elif any_baseline_ready %}
+                7-day baseline established. New readings &amp; CSV uploads are analyzed automatically.
                 {% else %}
-                Using locally stored SQLite readings (no physical IoT meters).
+                Collecting first 7 daily consumption readings per floor to set up baselines.
                 {% endif %}
             </p>
-            <button type="button" class="btn btn-secondary btn-sm" style="width:100%; margin-top:10px;" onclick="openRestoreModal()">
-                Restore Demo Data
+            {% if has_any_readings %}
+            <form method="POST" action="{{ url_for('clear_data') }}" onsubmit="return confirm('Clear all stored readings and alerts back to an empty initial state?');" style="margin-top:8px;">
+                <button type="submit" class="btn btn-danger-outline btn-sm" style="width:100%;">
+                    Clear All Data
+                </button>
+            </form>
+            {% endif %}
+            <button type="button" class="btn btn-secondary btn-sm" style="width:100%; margin-top:6px;" onclick="openRestoreModal()">
+                Load Optional Demo Data
             </button>
         </div>
     </aside>
@@ -88,9 +106,16 @@
                 </div>
             </div>
             <div class="topbar-right">
-                {% if is_demo_dataset %}
-                <span class="demo-chip" title="Initial readings are simulated sample data">Simulated Demo Data</span>
+                {% if not has_any_readings %}
+                <span class="demo-chip">Initial State (Empty)</span>
+                {% elif is_demo_dataset %}
+                <span class="demo-chip" title="Optional simulated sample data loaded">Optional Demo Data</span>
+                {% elif any_baseline_ready %}
+                <span class="demo-chip" style="background:var(--teal-light); color:#115e59; border-color:#99f6e4;">7-Day Baseline Active</span>
+                {% else %}
+                <span class="demo-chip">Baseline Setup In Progress</span>
                 {% endif %}
+                <a href="{{ url_for('upload') }}" class="btn btn-secondary btn-sm">Upload CSV</a>
                 <a href="{{ url_for('readings') }}" class="btn btn-primary btn-sm">+ Log Meter Reading</a>
             </div>
         </header>
@@ -113,17 +138,17 @@
     </div>
 </div>
 
-<!-- Restore Demo Data Confirmation Modal -->
+<!-- Load Optional Demo Data Confirmation Modal -->
 <div class="modal-backdrop" id="restoreModal" role="dialog" aria-modal="true" aria-labelledby="restoreModalTitle">
     <div class="modal-card">
-        <h3 id="restoreModalTitle" style="margin:0 0 8px;">Restore Original Demo Dataset?</h3>
+        <h3 id="restoreModalTitle" style="margin:0 0 8px;">Load Optional 21-Day Demo Dataset?</h3>
         <p style="margin:0; color:var(--text-secondary); font-size:13.5px;">
-            <strong>Warning:</strong> This action is destructive. It will permanently delete all current meter readings and alert statuses in <code>aquasave.db</code> and replace them with the original 21-day simulated demo dataset.
+            <strong>Warning:</strong> This will replace any current meter readings and alerts in <code>aquasave.db</code> with an optional 21-day simulated sample dataset for demonstration purposes.
         </p>
         <div class="modal-actions">
             <button type="button" class="btn btn-secondary" onclick="closeRestoreModal()">Cancel</button>
             <form method="POST" action="{{ url_for('restore_demo') }}" style="margin:0;">
-                <button type="submit" class="btn btn-danger-outline">Yes, Restore Demo Data</button>
+                <button type="submit" class="btn btn-danger-outline">Yes, Load Sample Data</button>
             </form>
         </div>
     </div>

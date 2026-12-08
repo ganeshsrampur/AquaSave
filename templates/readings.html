@@ -4,6 +4,79 @@
 {% block page_subtitle %}Enter manual cumulative meter readings, edit existing entries, and inspect daily consumption{% endblock %}
 
 {% block content %}
+<!-- 7-Day Baseline Readiness Strip -->
+<section class="kpi-grid" style="margin-bottom:20px;">
+    {% for bs in baseline_statuses %}
+    <div class="kpi-card" style="padding:14px 16px;">
+        <div class="kpi-top">
+            <span class="kpi-label">{{ bs.floor }} Baseline</span>
+            {% if bs.baseline_ready %}
+                <span class="badge badge-teal">Ready</span>
+            {% else %}
+                <span class="badge badge-blue">{{ bs.valid_days }} / 7 days</span>
+            {% endif %}
+        </div>
+        <div class="progress-track">
+            {% set pct = ((bs.valid_days / 7) * 100) | round | int %}
+            <div class="progress-fill {% if bs.baseline_ready %}ready{% endif %}" style="width:{{ 100 if pct > 100 else pct }}%;"></div>
+        </div>
+        <div class="kpi-foot num">
+            {% if bs.baseline_ready %}
+                7-day avg: <strong>{{ "{:,.0f}".format(bs.baseline) }} L/day</strong> (Alert &gt; {{ "{:,.0f}".format(bs.threshold or 0) }} L)
+            {% elif bs.readings_count == 0 %}
+                No readings yet — log 1st reading + 7 daily readings
+            {% else %}
+                Latest: {{ "{:,.0f}".format(bs.latest_reading) }} L &bull; Need {{ bs.days_remaining }} more consumption day{{ 's' if bs.days_remaining != 1 else '' }}
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</section>
+
+<!-- Quick Floor-Wise Daily Entry (All 4 Floors for One Date) -->
+<section class="card" style="margin-bottom:20px;">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Quick Floor-Wise Entry (All 4 Floors for One Date)</h2>
+            <p class="card-subtitle">Enter cumulative meter readings across all floors at once; leave any floor blank to skip it</p>
+        </div>
+        <a href="{{ url_for('upload') }}" class="btn btn-teal btn-sm">Upload CSV File</a>
+    </div>
+
+    <form method="POST" action="{{ url_for('batch_readings') }}" style="display:flex; flex-direction:column; gap:12px;">
+        <input type="hidden" name="next_page" value="readings">
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:12px; align-items:end;">
+            <div class="form-group">
+                <label for="batchDate">Reading Date <span style="color:var(--red);">*</span></label>
+                <input type="date" id="batchDate" name="reading_date" class="form-control" value="{{ today_iso }}" required>
+            </div>
+            <div class="form-group">
+                <label for="batchF1">Floor 1 (litres)</label>
+                <input type="number" id="batchF1" name="reading_floor_1" class="form-control" min="0" step="any" placeholder="e.g., 10850">
+            </div>
+            <div class="form-group">
+                <label for="batchF2">Floor 2 (litres)</label>
+                <input type="number" id="batchF2" name="reading_floor_2" class="form-control" min="0" step="any" placeholder="e.g., 9210">
+            </div>
+            <div class="form-group">
+                <label for="batchF3">Floor 3 (litres)</label>
+                <input type="number" id="batchF3" name="reading_floor_3" class="form-control" min="0" step="any" placeholder="e.g., 13100">
+            </div>
+            <div class="form-group">
+                <label for="batchF4">Floor 4 (litres)</label>
+                <input type="number" id="batchF4" name="reading_floor_4" class="form-control" min="0" step="any" placeholder="e.g., 7820">
+            </div>
+        </div>
+        <div style="display:flex; gap:16px; flex-wrap:wrap; align-items:center;">
+            <button type="submit" class="btn btn-primary">Save Floor-Wise Readings</button>
+            <label class="checkbox-row">
+                <input type="checkbox" name="allow_update">
+                <span>Overwrite if floor &amp; date already exist</span>
+            </label>
+        </div>
+    </form>
+</section>
+
 <div class="grid-charts-main" style="grid-template-columns: 1fr 1.65fr; align-items:start;">
     <!-- Manual Meter Reading Entry Form -->
     <section class="card">

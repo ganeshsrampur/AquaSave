@@ -2,7 +2,7 @@
 
 AquaSave is a beginner-friendly, full-stack college prototype built with **Python Flask**, **SQLite**, **HTML5/CSS3/JavaScript**, and **Chart.js** to monitor daily water usage across a four-floor hostel, detect unusual consumption spikes, manage investigation alerts, and export reports.
 
-> **Prototype Note:** Initial readings are simulated demo data (21 days across Floors 1–4) stored locally in `aquasave.db`. The prototype is not connected to physical water meters or IoT hardware.
+> **Prototype Note:** AquaSave starts with a completely empty SQLite database (`aquasave.db`) so you can enter your own floor-wise meter readings from Day 1, build each floor's 7-day baseline, and continue manually or via CSV uploads. The prototype is not connected to physical water meters or IoT hardware.
 
 ---
 
@@ -63,26 +63,26 @@ aquasave_dashboard/
 
 ## How to Use Every Feature
 
-1. **Overview Dashboard (`/`):**
-   - View Today's Total Consumption (litres), Weekly Average Consumption (litres/day), Active Alerts, and Total Floors.
-   - Use the **Floor Selection** and **Start/End Date** filters to dynamically update cards, charts, and tables.
-   - Inspect individual floor cards in the **Four-Floor Monitoring** section or click **Select Floor X** to focus on one floor.
+1. **Initial Setup & Overview Dashboard (`/`):**
+   - On first launch, the dashboard starts **empty** and displays an **Initial Floor-Wise Meter Reading Entry** form right on the Overview screen.
+   - Enter cumulative readings for Floors 1–4 for a date (or upload a CSV file), and track each floor's **7-Day Baseline** progress bar directly on its monitoring card.
+   - Once a floor has 7 valid daily consumption readings (initial reading + 7 subsequent daily readings), its 7-day baseline is established and all subsequent manual readings or CSV uploads are automatically analyzed for anomalies.
 2. **Enter or Edit Meter Readings (`/readings`):**
-   - Choose a floor (`Floor 1`–`Floor 4`), pick a reading date, enter the cumulative meter value in litres, and click **Save Reading**.
+   - Use **Quick Floor-Wise Entry** to log all 4 floors for a single date, or **Log Meter Reading** to add a single floor entry.
    - To correct an existing entry, click **Edit** on its row (or check *Allow correction/update*), modify the value, and click **Update Reading**.
    - Daily consumption is automatically computed as `Current Reading - Preceding Reading`. The first reading for a floor displays `Unavailable (First reading)`.
 3. **Upload CSV Files (`/upload`):**
-   - Click **Download Sample CSV** on the Import CSV page (or use `sample_readings.csv`) to test bulk importing.
+   - Available at any time — both before and after your 7-day baseline is established.
+   - Click **Download Sample CSV** on the Import CSV page to get a CSV pre-aligned with your latest stored readings (or use `sample_readings.csv`).
    - Required columns: `floor,reading_date,meter_reading`.
-   - Choose whether duplicate `(floor, reading_date)` entries should be rejected or updated.
-   - The entire CSV is validated before any rows are written to SQLite.
+   - Choose whether duplicate `(floor, reading_date)` entries should be rejected or updated. The entire CSV is validated before any rows are written to SQLite.
 4. **Manage Alerts (`/alerts`):**
    - Review rule-based anomalies where daily usage exceeds **150% of the preceding 7-day baseline**.
    - Change any alert's status (`Open`, `Under Investigation`, `Resolved`, `False Alarm`) using the dropdown; changes save to SQLite immediately.
 5. **Download Reports (`/reports`):**
    - Filter by date range and click any of the 4 CSV download buttons (*All Meter Readings*, *Calculated Consumption*, *Floor-Wise Summary*, *Alert History*).
-6. **Restore Demo Data:**
-   - Click **Restore Demo Data** in the bottom-left sidebar and confirm the warning prompt to reset `aquasave.db` back to the original 21-day simulated dataset.
+6. **Optional Demo Data & Reset:**
+   - Use **Load Optional Demo Data** in the sidebar if you ever want to test with sample data, or **Clear All Data** to return to a clean empty database.
 
 ---
 

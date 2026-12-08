@@ -32,7 +32,7 @@ def get_connection():
 
 
 def init_db():
-    """Create tables if needed and seed demo data on first launch only."""
+    """Create SQLite tables if needed. Starts completely empty so users enter readings."""
     with get_connection() as conn:
         conn.execute(
             """
@@ -70,20 +70,9 @@ def init_db():
             )
             """
         )
-
-        # Only seed demo data on the very first launch when demo_initialized is unset
-        row = conn.execute(
-            "SELECT value FROM app_meta WHERE key = 'demo_initialized'"
-        ).fetchone()
-        if row is None:
-            existing_count = conn.execute(
-                "SELECT COUNT(*) AS cnt FROM meter_readings"
-            ).fetchone()["cnt"]
-            if existing_count == 0:
-                _seed_demo_data_internal(conn)
-            conn.execute(
-                "INSERT OR REPLACE INTO app_meta (key, value) VALUES ('demo_initialized', '1')"
-            )
+        conn.execute(
+            "INSERT OR IGNORE INTO app_meta (key, value) VALUES ('is_demo_dataset', '0')"
+        )
 
 
 def _seed_demo_data_internal(conn):
@@ -155,11 +144,21 @@ def _seed_demo_data_internal(conn):
 
 
 def restore_demo_data():
-    """Destructively clear existing readings/alerts and restore the original demo dataset."""
+    """Destructively clear existing readings/alerts and load optional sample demo data."""
     with get_connection() as conn:
         conn.execute("DELETE FROM alerts")
         conn.execute("DELETE FROM meter_readings")
         _seed_demo_data_internal(conn)
+
+
+def clear_all_data():
+    """Clear all stored readings and alerts back to a clean empty initial state."""
+    with get_connection() as conn:
+        conn.execute("DELETE FROM alerts")
+        conn.execute("DELETE FROM meter_readings")
+        conn.execute(
+            "INSERT OR REPLACE INTO app_meta (key, value) VALUES ('is_demo_dataset', '0')"
+        )
 
 
 def is_demo_dataset():
@@ -446,6 +445,79 @@ def save_meter_reading(floor, reading_date, meter_reading_raw, allow_update=Fals
         f"Meter reading for {floor} on {clean_date} ({clean_reading:,.0f} L) {action_word} successfully.",
         triggered is not None,
     )
+
+
+def save_batch_meter_readings(reading_date, floor_readings, allow_update=False):
+    """
+    Save meter readings for multiple floors on a single date.
+    floor_readings: dict mapping floor name -> raw string value (blank entries skipped).
+    Returns (saved_msgs: list[str], error_msgs: list[str], alert_msgs: list[str]).
+    """
+    clean_date = parse_valid_date(reading_date)
+    if not clean_date:
+        return [], ["Please enter a valid reading date (YYYY-MM-DD)."], []
+
+    entries = [
+        (f, str(floor_readings.get(f, "")).strip())
+        for f in FLOORS
+        if str(floor_readings.get(f, "")).strip() != ""
+    ]
+    if not entries:
+        return [], ["Please enter a cumulative reading for at least one floor."], []
+
+    saved_msgs = []
+    error_msgs = []
+    alert_msgs = []
+    for floor, raw_val in entries:
+        ok, msg, triggered = save_meter_reading(
+            floor=floor,
+            reading_date=clean_date,
+            meter_reading_raw=raw_val,
+            allow_update=allow_update,
+        )
+        if ok:
+            saved_msgs.append(msg)
+            if triggered:
+                alert_msgs.append(
+                    f"Anomaly indicator triggered for {floor} on {clean_date}: "
+                    "consumption exceeded 150% of its 7-day baseline."
+                )
+        else:
+            error_msgs.append(msg)
+
+    return saved_msgs, error_msgs, alert_msgs
+
+
+def get_baseline_status_by_floor():
+    """Return baseline readiness and 7-day average info for each floor."""
+    with get_connection() as conn:
+        statuses = []
+        for f in FLOORS:
+            enriched = get_floor_readings_with_consumption(conn, f)
+            valid = [r["consumption"] for r in enriched if r["consumption"] is not None]
+            valid_count = len(valid)
+            ready = valid_count >= BASELINE_WINDOW
+            baseline_val = (
+                round(sum(valid[-BASELINE_WINDOW:]) / float(BASELINE_WINDOW), 2)
+                if ready
+                else None
+            )
+            statuses.append(
+                {
+                    "floor": f,
+                    "readings_count": len(enriched),
+                    "valid_days": valid_count,
+                    "days_remaining": max(0, BASELINE_WINDOW - valid_count),
+                    "baseline_ready": ready,
+                    "baseline": baseline_val,
+                    "threshold": round(baseline_val * ANOMALY_MULTIPLIER, 2)
+                    if baseline_val is not None and baseline_val > 0
+                    else None,
+                    "latest_reading": enriched[-1]["meter_reading"] if enriched else None,
+                    "latest_date": enriched[-1]["reading_date"] if enriched else None,
+                }
+            )
+    return statuses
 
 
 def delete_meter_reading(reading_id):
@@ -777,12 +849,24 @@ def get_dashboard_data(floor_filter="ALL", start_date=None, end_date=None):
         latest_row = f_chrono[-1] if f_chrono else None
         f_valid_rows = [r for r in f_chrono if r["consumption"] is not None]
         latest_valid = f_valid_rows[-1] if f_valid_rows else None
-        last_7_valid = f_valid_rows[-7:]
+        last_7_valid = f_valid_rows[-BASELINE_WINDOW:]
         weekly_sum = round(sum(r["consumption"] for r in last_7_valid), 2)
+        valid_days_count = len(f_valid_rows)
+        baseline_ready = valid_days_count >= BASELINE_WINDOW
+        current_baseline = (
+            round(sum(r["consumption"] for r in last_7_valid) / float(BASELINE_WINDOW), 2)
+            if baseline_ready
+            else None
+        )
+        alert_threshold = (
+            round(current_baseline * ANOMALY_MULTIPLIER, 2)
+            if current_baseline is not None and current_baseline > 0
+            else None
+        )
         f_active_alerts = sum(
             1 for a in alerts_all if a["floor"] == f and a["status"] in ACTIVE_ALERT_STATUSES
         )
-        # Mini chart history (up to 14 valid points or filtered dates)
+        # Mini chart history (up to filtered dates)
         hist_points = [r for r in f_chrono if (not eff_start or r["reading_date"] >= eff_start) and (not eff_end or r["reading_date"] <= eff_end)]
         floor_cards.append(
             {
@@ -793,6 +877,13 @@ def get_dashboard_data(floor_filter="ALL", start_date=None, end_date=None):
                 "recent_consumption_date": latest_valid["reading_date"] if latest_valid else None,
                 "weekly_consumption": weekly_sum,
                 "active_alerts": f_active_alerts,
+                "readings_count": len(f_chrono),
+                "valid_consumption_days": valid_days_count,
+                "baseline_window": BASELINE_WINDOW,
+                "days_remaining": max(0, BASELINE_WINDOW - valid_days_count),
+                "baseline_ready": baseline_ready,
+                "current_baseline": current_baseline,
+                "alert_threshold": alert_threshold,
                 "chart_labels": [p["reading_date"] for p in hist_points],
                 "chart_values": [p["consumption"] for p in hist_points],
                 "selected": f in selected_floors,
@@ -828,6 +919,8 @@ def get_dashboard_data(floor_filter="ALL", start_date=None, end_date=None):
         "recent_alerts": filtered_alerts[:6],
         "recent_readings": filtered_readings[:10],
         "has_data": len(all_enriched) > 0,
+        "any_baseline_ready": any(fc["baseline_ready"] for fc in floor_cards),
+        "all_baselines_ready": all(fc["baseline_ready"] for fc in floor_cards),
     }
 
 

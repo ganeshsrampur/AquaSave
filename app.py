@@ -37,16 +37,22 @@ db.init_db()
 
 @app.context_processor
 def inject_globals():
-    """Provide shared navigation context (floors, active alert count, demo flag)."""
+    """Provide shared navigation context (floors, active alert count, baseline state)."""
     active_alerts = db.get_alerts()
     active_count = sum(
         1 for a in active_alerts if a["status"] in db.ACTIVE_ALERT_STATUSES
     )
+    baseline_statuses = db.get_baseline_status_by_floor()
+    any_baseline_ready = any(b["baseline_ready"] for b in baseline_statuses)
+    has_any_readings = any(b["readings_count"] > 0 for b in baseline_statuses)
     return {
         "floors": db.FLOORS,
         "alert_statuses": db.ALERT_STATUSES,
         "active_alert_badge": active_count,
         "is_demo_dataset": db.is_demo_dataset(),
+        "baseline_statuses": baseline_statuses,
+        "any_baseline_ready": any_baseline_ready,
+        "has_any_readings": has_any_readings,
     }
 
 
@@ -61,7 +67,12 @@ def dashboard():
         start_date=start_date or None,
         end_date=end_date or None,
     )
-    return render_template("dashboard.html", active_page="overview", data=data)
+    return render_template(
+        "dashboard.html",
+        active_page="overview",
+        data=data,
+        today_iso=date.today().isoformat(),
+    )
 
 
 @app.route("/api/dashboard")
@@ -126,6 +137,37 @@ def readings():
         end_date=clean_end or "",
         today_iso=date.today().isoformat(),
     )
+
+
+@app.route("/readings/batch", methods=["POST"])
+def batch_readings():
+    """Save meter readings for multiple floors for a single date."""
+    reading_date = request.form.get("reading_date", "").strip()
+    allow_update = request.form.get("allow_update") == "on"
+    next_page = request.form.get("next_page", "readings")
+
+    floor_readings = {
+        "Floor 1": request.form.get("reading_floor_1", ""),
+        "Floor 2": request.form.get("reading_floor_2", ""),
+        "Floor 3": request.form.get("reading_floor_3", ""),
+        "Floor 4": request.form.get("reading_floor_4", ""),
+    }
+
+    saved_msgs, error_msgs, alert_msgs = db.save_batch_meter_readings(
+        reading_date=reading_date,
+        floor_readings=floor_readings,
+        allow_update=allow_update,
+    )
+    for m in saved_msgs:
+        flash(m, "success")
+    for m in alert_msgs:
+        flash(m, "warning")
+    for m in error_msgs:
+        flash(m, "error")
+
+    if next_page == "dashboard":
+        return redirect(url_for("dashboard"))
+    return redirect(url_for("readings"))
 
 
 @app.route("/readings/delete/<int:reading_id>", methods=["POST"])
@@ -307,10 +349,21 @@ def download_report(report_type):
 
 @app.route("/restore-demo", methods=["POST"])
 def restore_demo():
-    """Restore the original 21-day simulated demo dataset after user confirmation."""
+    """Load the optional 21-day simulated demo dataset after user confirmation."""
     db.restore_demo_data()
     flash(
-        "Original 21-day simulated demo dataset has been restored.",
+        "Optional 21-day simulated demo dataset has been loaded.",
+        "success",
+    )
+    return redirect(url_for("dashboard"))
+
+
+@app.route("/clear-data", methods=["POST"])
+def clear_data():
+    """Clear all readings and alerts back to the clean empty initial state."""
+    db.clear_all_data()
+    flash(
+        "All meter readings and alerts have been cleared. You can now enter readings from scratch.",
         "success",
     )
     return redirect(url_for("dashboard"))

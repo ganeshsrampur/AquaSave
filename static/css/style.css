@@ -506,6 +506,32 @@ a:hover {
     position: relative;
 }
 
+.baseline-status-box {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+}
+
+.progress-track {
+    width: 100%;
+    height: 6px;
+    background: var(--border-color);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.progress-fill {
+    height: 100%;
+    background: var(--blue);
+    border-radius: 999px;
+    transition: width 0.25s ease;
+}
+
+.progress-fill.ready {
+    background: var(--teal);
+}
+
 /* ---------- Chart Containers ---------- */
 .chart-box {
     position: relative;

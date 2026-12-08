@@ -4,6 +4,18 @@
 {% block page_subtitle %}Bulk import cumulative meter readings with pre-commit validation{% endblock %}
 
 {% block content %}
+<div class="alert-banner {% if any_baseline_ready %}success{% else %}info{% endif %}" style="margin-bottom:20px;">
+    <div>
+        {% if any_baseline_ready %}
+            <strong>7-Day Baseline Ready — CSV Analysis Enabled:</strong>
+            Your baseline is established on ready floors. Any new readings you upload via CSV now will be automatically checked against the 7-day baseline (150% anomaly threshold).
+        {% else %}
+            <strong>CSV Upload Available Anytime:</strong>
+            You can upload a CSV file now for initial readings, or enter your first 7 daily consumption readings manually on <a href="{{ url_for('readings') }}">Meter Readings</a> to establish each floor's 7-day baseline and then upload CSV files for automated anomaly analysis.
+        {% endif %}
+    </div>
+</div>
+
 <div class="grid-2" style="align-items:start;">
     <!-- Upload Form -->
     <section class="card">
